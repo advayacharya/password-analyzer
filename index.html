@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Password Monster Analyzer</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    
+    <!-- External Libraries -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+    
+    <style>
+        /* =========================================
+           SHARED & LANDING PAGE STYLES
+           ========================================= */
+        body {
+            font-family: 'Outfit', sans-serif;
+            overflow-x: hidden; /* Prevent horizontal scroll only */
+        }
+
+        /* Landing Page Background Blobs */
+        @keyframes blob {
+            0% { transform: translate(0px, 0px) scale(1); }
+            33% { transform: translate(30px, -50px) scale(1.1); }
+            66% { transform: translate(-20px, 20px) scale(0.9); }
+            100% { transform: translate(0px, 0px) scale(1); }
+        }
+        .animate-blob { animation: blob 7s infinite; }
+        .animation-delay-2000 { animation-delay: 2s; }
+        .animation-delay-4000 { animation-delay: 4s; }
+        
+        .animate-fade-in-up { animation: fadeInUp 0.8s ease-out forwards; }
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Exploding Text Chars */
+        .char-span {
+            display: inline-block;
+            transition: all 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            /* min-width: 0.3em; Removed to prevent gaps inside words */
+            will-change: transform, opacity; 
+        }
+
+        /* Word Wrapper to prevent splitting */
+        .word-wrapper {
+            display: inline-block;
+            white-space: nowrap;
+            margin-right: 0.25em; /* Natural space between words */
+        }
+
+        /* =========================================
+           APP SPECIFIC STYLES
+           ========================================= */
+        
+        /* --- THE GLOW INPUT --- */
+        .glow-wrapper {
+            position: relative;
+            width: 100%;
+            height: 64px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.25rem;
+        }
+
+        .glow-input {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: transparent;
+            border: 2px solid #E5E7EB;
+            border-radius: 16px;
+            padding: 0 20px;
+            color: transparent;
+            caret-color: #111827;
+            z-index: 2;
+            transition: all 0.2s;
+            outline: none;
+            letter-spacing: 1px;
+        }
+        
+        .glow-input:focus {
+            border-color: #6366f1;
+            box-shadow: 0 4px 20px rgba(99, 102, 241, 0.1);
+        }
+
+        .glow-visual {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: flex;
+            align-items: center;
+            padding: 0 22px;
+            pointer-events: none;
+            z-index: 1;
+            overflow: hidden;
+            white-space: pre;
+            letter-spacing: 1px;
+        }
+
+        /* Heatmap Colors */
+        .char-weak { color: #ef4444; font-weight: 700; text-shadow: 0 0 12px rgba(239, 68, 68, 0.6); }
+        .char-avg { color: #f59e0b; font-weight: 600; text-shadow: 0 0 10px rgba(245, 158, 11, 0.4); }
+        .char-strong { color: #10b981; font-weight: 700; text-shadow: 0 0 12px rgba(16, 185, 129, 0.6); }
+        .char-risky { 
+            color: #ef4444; 
+            text-decoration: underline wavy #ef4444 2px;
+            background: rgba(239, 68, 68, 0.1);
+        }
+
+        /* --- MONSTER CSS ART --- */
+        .monster-container { perspective: 1000px; transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .monster-body { 
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), filter 0.5s, opacity 0.5s, background-color 0.5s;
+            cursor: pointer; 
+        }
+        .pupil { transition: transform 0.1s ease-out; }
+        
+        /* Moods */
+        .mood-weak .monster-body { transform: translateY(10px) scale(0.95); filter: grayscale(0.2); }
+        .mood-strong .monster-body { animation: bounce 0.8s infinite alternate ease-in-out; }
+        @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-8px); } }
+
+        /* Specific Features */
+        .yellow-nose {
+            width: 24px; height: 12px;
+            background: #FDCB6E; border-radius: 12px;
+            position: absolute; right: -12px; top: 35px; z-index: 10;
+            transition: transform 0.2s;
+        }
+
+        /* --- EASTER EGGS --- */
+        .hand {
+            width: 24px; height: 24px; background: inherit;
+            border-radius: 50%;
+            position: absolute; top: 100%; left: 50%; transform: translate(-50%, 0);
+            transition: top 0.3s cubic-bezier(0.5, 1.5, 0.5, 1);
+            z-index: 50;
+            filter: brightness(0.9);
+        }
+        .facepalm .hand { top: 15px; } 
+
+        .sunglasses {
+            position: absolute; top: 12px; left: 50%; transform: translateX(-50%) scale(0);
+            width: 50px; height: 15px;
+            z-index: 60; transition: transform 0.3s;
+        }
+        .sunglasses::before, .sunglasses::after {
+            content: ''; position: absolute; top: 0; width: 20px; height: 12px;
+            background: #000; border-radius: 2px;
+        }
+        .sunglasses::before { left: 0; } .sunglasses::after { right: 0; }
+        .sunglasses span { position: absolute; top: 4px; left: 20px; width: 10px; height: 2px; background: #000; }
+        .hacker-mode .sunglasses { transform: translateX(-50%) scale(1); }
+
+        .blush {
+            position: absolute; top: 35px; width: 100%;
+            display: flex; justify-content: space-between; padding: 0 10px;
+            opacity: 0; transition: opacity 0.5s;
+        }
+        .blush::before, .blush::after {
+            content: ''; width: 8px; height: 4px; background: #FFA0A0; border-radius: 50%;
+        }
+        .love-mode .blush { opacity: 1; }
+
+        #discoBall {
+            position: absolute; top: -100px; left: 50%; transform: translateX(-50%);
+            width: 60px; height: 60px;
+            background: radial-gradient(circle, #e2e8f0 10%, #94a3b8 90%);
+            border-radius: 50%;
+            border: 2px solid #64748b;
+            z-index: 100;
+            transition: top 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .party-mode #discoBall { top: 20px; animation: spin 2s infinite linear; }
+        @keyframes spin { from { transform: translateX(-50%) rotate(0deg); } to { transform: translateX(-50%) rotate(360deg); } }
+
+        /* --- THEMES --- */
+        body.theme-hacker { background-color: #000 !important; font-family: 'Courier New', monospace; }
+        body.theme-hacker .bg-white { background-color: #111 !important; color: #0f0; }
+        body.theme-hacker h1, body.theme-hacker p, body.theme-hacker label { color: #0f0 !important; }
+        body.theme-hacker .glow-input { border-color: #0f0; color: #0f0; }
+        body.theme-hacker #monsterPanel { background-color: #050505 !important; }
+        
+        body.theme-party { animation: party-bg 1s infinite; }
+        body.theme-party .monster-body { animation: dance 0.4s infinite alternate !important; }
+        @keyframes party-bg { 
+            0% { background: #fee2e2; } 25% { background: #fef9c3; } 50% { background: #dcfce7; } 75% { background: #dbeafe; } 100% { background: #f3e8ff; } 
+        }
+        @keyframes dance { 0% { transform: translateY(0) rotate(-5deg); } 100% { transform: translateY(-15px) rotate(5deg); } }
+
+        body.theme-ghost .monster-body { opacity: 0.6; filter: grayscale(1) brightness(1.5) blur(0.5px); animation: shake 0.2s infinite; }
+        @keyframes shake { 0% { transform: translate(1px, 1px); } 100% { transform: translate(-1px, -1px); } }
+
+        /* --- MOBILE --- */
+        @media (max-width: 768px) {
+            .mobile-sticky {
+                position: sticky; top: 0; z-index: 50; transition: all 0.3s ease;
+            }
+            .keyboard-active .mobile-sticky {
+                padding-top: 10px; padding-bottom: 10px; height: 180px;
+                background: rgba(255,255,255,0.95); backdrop-filter: blur(5px); border-bottom: 1px solid #eee;
+            }
+            .keyboard-active #monsterContainer { transform: scale(0.65); margin-top: 0; }
+            .keyboard-active #verdictBadge { transform: scale(0.8); top: 5px; }
+            .keyboard-active #verdictSubText { display: none; }
+        }
+
+        /* --- VIEW TRANSITION CLASSES --- */
+        .hidden-view { display: none !important; }
+
+        /* --- ACCESSORIES --- */
+        .accessory-crown {
+            position: absolute; top: -30px; left: 50%; transform: translateX(-50%) scale(0) rotate(-10deg);
+            width: 40px; height: 30px; background: #FFCE00;
+            clip-path: polygon(0 0, 20% 100%, 80% 100%, 100% 0, 75% 50%, 50% 0, 25% 50%);
+            z-index: 10; transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform-origin: bottom center;
+        }
+        .unlocked-100 .accessory-crown { transform: translateX(-50%) scale(1) rotate(0deg); }
+
+        .confetti-piece { position: absolute; width: 8px; height: 16px; opacity: 0; z-index: 60; }
+        .unlocked-100 .confetti-piece { animation: confetti-fall 3s linear infinite; opacity: 1; }
+        @keyframes confetti-fall {
+            0% { transform: translateY(-200px) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(400px) rotate(720deg); opacity: 0; }
+        }
+
+        /* --- THEMES EXTENSION --- */
+        /* Space */
+        body.theme-space { background: #0B0F19 !important; color: white; }
+        body.theme-space .bg-\[\#FDF4F5\], body.theme-space .bg-\[\#FFFBEB\], body.theme-space .bg-\[\#F0FDF4\], body.theme-space .bg-\[\#FFF0F0\] { background: #131B2F !important; }
+        body.theme-space #discoBall { background: radial-gradient(circle, #fff 10%, transparent 20%), radial-gradient(circle, #fff 10%, transparent 20%); background-size: 20px 20px; border:none; top: 0; width: 100%; height: 100%; animation: stars 20s linear infinite; border-radius: 0; }
+        body.theme-space .glow-input { border-color: #3b82f6; }
+        .space-helmet { position: absolute; width: 150%; height: 150%; top:-25%; left:-25%; border-radius: 50%; background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.8), rgba(255,255,255,0.1)); border: 2px solid rgba(255,255,255,0.3); opacity: 0; z-index: 5; pointer-events: none; transition: opacity 0.5s; }
+        body.theme-space .space-helmet { opacity: 1; }
+
+        /* Fire */
+        body.theme-fire .bg-\[\#FDF4F5\], body.theme-fire .bg-\[\#FFFBEB\], body.theme-fire .bg-\[\#F0FDF4\], body.theme-fire .bg-\[\#FFF0F0\] { background: #450a0a !important; }
+        .flame-container { position: absolute; bottom: 0; left: 0; width: 100%; height: 100px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 0.5s; z-index: 0; }
+        body.theme-fire .flame-container { opacity: 1; }
+        .flame { position: absolute; bottom: -20px; width: 30px; height: 60px; background: linear-gradient(to top, #ef4444, #f59e0b, transparent); border-radius: 50% 50% 0 0; animation: flicker 0.5s infinite alternate; filter: blur(2px); }
+        @keyframes flicker { 0% { transform: scale(1) translateY(0); } 100% { transform: scale(1.1) translateY(-10px); } }
+
+        /* Snow */
+        body.theme-snow .bg-\[\#FDF4F5\], body.theme-snow .bg-\[\#FFFBEB\], body.theme-snow .bg-\[\#F0FDF4\], body.theme-snow .bg-\[\#FFF0F0\] { background: #e0f2fe !important; }
+        .snow-container { position: absolute; top:0; left: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 0.5s; z-index: 50; }
+        body.theme-snow .snow-container { opacity: 1; }
+        .snowflake { position: absolute; width: 8px; height: 8px; background: white; border-radius: 50%; animation: snow-fall linear infinite; }
+        @keyframes snow-fall { 0% { transform: translateY(-50px); } 100% { transform: translateY(500px); } }
+        .scarf { position: absolute; top: 70px; left: -10px; width: calc(100% + 20px); height: 15px; background: #ef4444; border-radius: 4px; z-index: 20; opacity: 0; transition: opacity 0.5s; }
+        .scarf::after { content:''; position:absolute; right: 10px; top: 10px; width: 15px; height: 40px; background: #ef4444; border-radius: 4px; }
+        body.theme-snow .scarf { opacity: 1; }
+        /* Ambient BG behavior during themes */
+        body.theme-space #ambient-bg, body.theme-fire #ambient-bg, body.theme-snow #ambient-bg, body.theme-hacker #ambient-bg, body.theme-party #ambient-bg, body.theme-ghost #ambient-bg, body.theme-love #ambient-bg { opacity: 0 !important; }
+    </style>
+</head>
+
+<!-- Initial State: Landing Page Style -->
+<body class="bg-[#fdfbf7] min-h-screen relative font-sans text-slate-800 selection:bg-purple-200 flex items-center justify-center transition-colors duration-500">
+
+    <!-- =========================================
+         GLOBAL AMBIENT BACKGROUND
+         ========================================= -->
+    <div id="ambient-bg" class="fixed inset-0 z-0 pointer-events-none opacity-0 transition-opacity duration-1000 hidden-view">
+        <div class="absolute inset-0 z-0 opacity-40 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMiIgY3k9IjIiIHI9IjIiIGZpbGw9IiM2YzNmZjUiIGZpbGwtb3BhY2l0eT0iMC4xNSIvPjwvc3ZnPg==')]"></div>
+        <div class="absolute top-[-10%] left-[-10%] w-[800px] h-[800px] bg-purple-300/30 rounded-full mix-blend-multiply filter blur-[100px] animate-blob"></div>
+        <div class="absolute top-[20%] right-[-10%] w-[600px] h-[600px] bg-pink-300/30 rounded-full mix-blend-multiply filter blur-[100px] animate-blob animation-delay-2000"></div>
+        <div class="absolute bottom-[-20%] left-[20%] w-[700px] h-[700px] bg-blue-300/30 rounded-full mix-blend-multiply filter blur-[100px] animate-blob animation-delay-4000"></div>
+    </div>
+
+    <!-- =========================================
+         LANDING VIEW
+         ========================================= -->
+    <!-- Changed h-full to min-h-[115vh] to force scrolling on mobile -->
+    <div id="landing-view" class="w-full min-h-[115vh] absolute inset-0 flex flex-col items-center justify-center z-20 overflow-y-auto">
+        
+        <!-- Background Decor -->
+        <div class="absolute top-[-10%] left-[-5%] w-96 h-96 bg-purple-100 rounded-full mix-blend-multiply filter blur-3xl opacity-70 animate-blob pointer-events-none"></div>
+        <div class="absolute top-[-10%] right-[-5%] w-96 h-96 bg-yellow-100 rounded-full mix-blend-multiply filter blur-3xl opacity-70 animate-blob animation-delay-2000 pointer-events-none"></div>
+        <div class="absolute bottom-[-20%] left-[20%] w-96 h-96 bg-pink-100 rounded-full mix-blend-multiply filter blur-3xl opacity-70 animate-blob animation-delay-4000 pointer-events-none"></div>
+
+        <main class="flex flex-col items-center justify-center w-full max-w-5xl mx-auto px-6 text-center z-10 relative pt-20 pb-32">
+            
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-slate-200 shadow-sm text-xs font-semibold text-slate-500 mb-8 animate-fade-in-up">
+                <span class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span>
+                <span>Live Analysis Engine</span>
+            </div>
+
+            <div id="hero-title" class="text-5xl md:text-7xl font-extrabold tracking-tight leading-[1.1] mb-8 text-slate-900 max-w-4xl mx-auto cursor-pointer">
+                <!-- Data attributes updated to full sentences for JS parsing -->
+                <div class="block md:inline-block" data-sentence="It takes"></div>
+                <div class="block md:inline-block text-red-500" data-sentence="2 seconds"></div>
+                
+                <span class="hidden md:inline"> </span>
+                <br class="hidden md:block" />
+                
+                <div class="block md:inline-block" data-sentence="to crack a"></div>
+                <div class="block md:inline-block" data-sentence="bad password."></div>
+            </div>
+
+            <!-- Added mb-24 to create significant space between text and button (forces scroll) -->
+            <p class="text-lg md:text-xl text-slate-500 mb-24 max-w-2xl mx-auto leading-relaxed">
+                Don't let your digital life hang by a thread. Test your password strength instantly with our advanced entropy algorithm.
+            </p>
+
+            <div class="mb-0">
+                <button id="decrypt-btn" class="group relative px-10 py-4 bg-slate-800 text-white font-mono font-bold text-lg rounded-full overflow-hidden transition-all hover:scale-105 active:scale-95 shadow-lg hover:shadow-xl">
+                    <div class="absolute inset-0 w-full h-full bg-gradient-to-r from-purple-400 via-pink-500 to-red-500 opacity-0 group-hover:opacity-20 transition-opacity duration-300"></div>
+                    <span class="relative flex items-center gap-2">
+                        <span id="btn-text">SECURE MY DATA</span>
+                        <i data-lucide="arrow-right" class="w-5 h-5 transition-transform duration-300 group-hover:translate-x-1"></i>
+                    </span>
+                </button>
+                <p class="mt-4 text-xs text-slate-400 uppercase tracking-widest">No Signup Required • 100% Client-Side</p>
+            </div>
+        </main>
+    </div>
+
+    <!-- =========================================
+         APP VIEW (Initially Hidden)
+         ========================================= -->
+    <div id="app-view" class="hidden-view w-full max-w-5xl z-30 transition-opacity duration-500 opacity-0">
+        
+        <div class="bg-white md:rounded-[32px] shadow-2xl w-full overflow-hidden flex flex-col md:flex-row min-h-screen md:min-h-[650px]">
+            
+            <!-- LEFT PANEL (Monsters) -->
+            <div class="w-full md:w-5/12 bg-[#FDF4F5] relative flex flex-col items-center justify-center p-6 transition-colors duration-500 overflow-hidden mobile-sticky" id="monsterPanel">
+                <div id="discoBall"></div>
+                
+                <!-- Weather / Themes Overlays -->
+                <div class="snow-container" id="snowContainer"></div>
+                <div class="flame-container" id="flameContainer"></div>
+
+                <div id="verdictBadge" class="absolute top-12 scale-0 transition-transform duration-300 bg-white/90 backdrop-blur px-6 py-2 rounded-full shadow-lg border border-gray-100 z-50">
+                    <span class="font-bold text-lg" id="verdictTextBadge">Too Weak!</span>
+                </div>
+
+                <div class="relative w-full flex justify-center items-center mt-4 transition-all duration-500" id="monsterContainer">
+                    <!-- Confetti -->
+                    <div class="absolute inset-0 pointer-events-none z-[80] overflow-hidden">
+                        <div class="confetti-piece bg-red-400" style="left: 10%; animation-delay: 0s;"></div>
+                        <div class="confetti-piece bg-blue-400" style="left: 20%; animation-delay: 0.5s;"></div>
+                        <div class="confetti-piece bg-yellow-400" style="left: 30%; animation-delay: 1s;"></div>
+                        <div class="confetti-piece bg-green-400" style="left: 40%; animation-delay: 0.2s;"></div>
+                        <div class="confetti-piece bg-purple-400" style="left: 50%; animation-delay: 0.8s;"></div>
+                        <div class="confetti-piece bg-pink-400" style="left: 60%; animation-delay: 1.2s;"></div>
+                        <div class="confetti-piece bg-orange-400" style="left: 70%; animation-delay: 0.4s;"></div>
+                        <div class="confetti-piece bg-blue-300" style="left: 80%; animation-delay: 0.9s;"></div>
+                        <div class="confetti-piece bg-red-300" style="left: 90%; animation-delay: 0.1s;"></div>
+                    </div>
+
+                    <div style="width: 550px; height: 400px; position: relative; transform-origin: bottom center; transform: scale(0.55);" id="animatedCharacters">
+                        <!-- Purple tall rectangle character -->
+                        <div id="char-purple" class="absolute bottom-0 transition-all duration-700 ease-in-out"
+                            style="left: 70px; width: 180px; height: 400px; background-color: #6C3FF5; border-radius: 10px 10px 0 0; z-index: 1; transform-origin: bottom center;">
+                            <div id="bubble-purple" class="absolute -top-[120px] -left-10 bg-white px-5 py-3 rounded-3xl shadow-xl text-xl font-bold text-gray-800 z-[60] opacity-0 transition-opacity duration-300 whitespace-nowrap pointer-events-none">
+                                <span id="text-purple"></span>
+                                <div class="absolute -bottom-3 left-10 w-6 h-6 bg-white transform rotate-45"></div>
+                            </div>
+                            <div class="accessory-crown"></div>
+                            <div class="scarf"></div>
+                            <div id="eyes-purple" class="absolute flex gap-8 transition-all duration-700 ease-in-out" style="left: 45px; top: 40px;">
+                                <div class="eye-bg rounded-full flex items-center justify-center transition-all duration-150 overflow-visible" data-char="purple" style="width: 18px; height: 18px; background-color: white;">
+                                    <div class="space-helmet"></div>
+                                    <div class="pupil-p rounded-full" style="width: 7px; height: 7px; background-color: #2D2D2D; transition: transform 0.1s ease-out; z-index: 10;"></div>
+                                </div>
+                                <div class="eye-bg rounded-full flex items-center justify-center transition-all duration-150 overflow-visible" data-char="purple" style="width: 18px; height: 18px; background-color: white;">
+                                    <div class="space-helmet"></div>
+                                    <div class="pupil-p rounded-full" style="width: 7px; height: 7px; background-color: #2D2D2D; transition: transform 0.1s ease-out; z-index: 10;"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Black tall rectangle character -->
+                        <div id="char-black" class="absolute bottom-0 transition-all duration-700 ease-in-out"
+                            style="left: 240px; width: 120px; height: 310px; background-color: #2D2D2D; border-radius: 8px 8px 0 0; z-index: 2; transform-origin: bottom center;">
+                            <div id="bubble-black" class="absolute -top-[100px] left-1/2 -translate-x-1/2 bg-white px-5 py-3 rounded-3xl shadow-xl text-xl font-bold text-gray-800 z-[60] opacity-0 transition-opacity duration-300 whitespace-nowrap pointer-events-none">
+                                <span id="text-black"></span>
+                                <div class="absolute -bottom-3 left-1/2 -translate-x-1/2 w-6 h-6 bg-white transform rotate-45"></div>
+                            </div>
+                            <div class="scarf"></div>
+                            <div id="eyes-black" class="absolute flex gap-6 transition-all duration-700 ease-in-out" style="left: 26px; top: 32px;">
+                                <div class="eye-bg rounded-full flex items-center justify-center transition-all duration-150 overflow-visible" data-char="black" style="width: 16px; height: 16px; background-color: white;">
+                                    <div class="space-helmet"></div>
+                                    <div class="pupil-b rounded-full" style="width: 6px; height: 6px; background-color: #2D2D2D; transition: transform 0.1s ease-out; z-index: 10;"></div>
+                                </div>
+                                <div class="eye-bg rounded-full flex items-center justify-center transition-all duration-150 overflow-visible" data-char="black" style="width: 16px; height: 16px; background-color: white;">
+                                    <div class="space-helmet"></div>
+                                    <div class="pupil-b rounded-full" style="width: 6px; height: 6px; background-color: #2D2D2D; transition: transform 0.1s ease-out; z-index: 10;"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Orange semi-circle character -->
+                        <div id="char-orange" class="absolute bottom-0 transition-all duration-700 ease-in-out"
+                            style="left: 0px; width: 240px; height: 200px; z-index: 3; background-color: #FF9B6B; border-radius: 120px 120px 0 0; transform-origin: bottom center;">
+                            <div id="bubble-orange" class="absolute -top-[100px] -left-10 bg-white px-5 py-3 rounded-3xl shadow-xl text-xl font-bold text-gray-800 z-[60] opacity-0 transition-opacity duration-300 whitespace-nowrap pointer-events-none">
+                                <span id="text-orange"></span>
+                                <div class="absolute -bottom-3 left-10 w-6 h-6 bg-white transform rotate-45"></div>
+                            </div>
+                            <div class="scarf" style="top: 140px; border-radius: 20px;"></div>
+                            <div id="eyes-orange" class="absolute flex gap-8 transition-all duration-200 ease-out" style="left: 82px; top: 90px;">
+                                <div class="pupil-o rounded-full" style="width: 12px; height: 12px; background-color: #2D2D2D; transition: transform 0.1s ease-out;"></div>
+                                <div class="pupil-o rounded-full" style="width: 12px; height: 12px; background-color: #2D2D2D; transition: transform 0.1s ease-out;"></div>
+                            </div>
+                        </div>
+
+                        <!-- Yellow tall rectangle character -->
+                        <div id="char-yellow" class="absolute bottom-0 transition-all duration-700 ease-in-out"
+                            style="left: 310px; width: 140px; height: 230px; background-color: #E8D754; border-radius: 70px 70px 0 0; z-index: 4; transform-origin: bottom center;">
+                            <div id="bubble-yellow" class="absolute -top-[100px] -right-10 bg-white px-5 py-3 rounded-3xl shadow-xl text-xl font-bold text-gray-800 z-[60] opacity-0 transition-opacity duration-300 whitespace-nowrap pointer-events-none">
+                                <span id="text-yellow"></span>
+                                <div class="absolute -bottom-3 right-10 w-6 h-6 bg-white transform rotate-45"></div>
+                            </div>
+                            <div class="scarf" style="top: 80px;"></div>
+                            <div id="eyes-yellow" class="absolute flex gap-6 transition-all duration-200 ease-out" style="left: 52px; top: 40px;">
+                                <div class="pupil-y rounded-full" style="width: 12px; height: 12px; background-color: #2D2D2D; transition: transform 0.1s ease-out;"></div>
+                                <div class="pupil-y rounded-full" style="width: 12px; height: 12px; background-color: #2D2D2D; transition: transform 0.1s ease-out;"></div>
+                            </div>
+                            <!-- Horizontal line for mouth -->
+                            <div id="mouth-yellow" class="absolute w-20 h-[4px] bg-[#2D2D2D] rounded-full transition-all duration-200 ease-out"
+                                style="left: 40px; top: 88px;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <p class="mt-8 text-gray-400 font-medium text-center text-sm transition-opacity duration-300" id="verdictSubText">
+                    I'm watching for risky patterns...
+                </p>
+            </div>
+
+            <!-- RIGHT PANEL (Analysis) -->
+            <div id="rightPanel" class="w-full md:w-7/12 p-8 md:p-14 flex flex-col justify-center bg-white/70 backdrop-blur-3xl relative overflow-hidden transition-colors duration-500">
+                <!-- Mesh Gradient Background (UI Upgrade) -->
+                <div class="absolute inset-0 z-[1] pointer-events-none opacity-100">
+                    <div class="absolute top-[-10%] left-[-10%] w-96 h-96 bg-purple-400 rounded-full mix-blend-multiply filter blur-3xl animate-blob opacity-70"></div>
+                    <div class="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-cyan-400 rounded-full mix-blend-multiply filter blur-3xl animate-blob animation-delay-2000 opacity-70"></div>
+                    <div class="absolute top-[30%] left-[30%] w-72 h-72 bg-pink-400 rounded-full mix-blend-multiply filter blur-3xl animate-blob animation-delay-4000 opacity-70"></div>
+                </div>
+                
+                <div class="relative z-10 w-full max-w-lg mx-auto">
+                    <div class="mb-10">
+                        <h1 class="text-4xl font-bold text-gray-900 mb-3 tracking-tight">Password Heatmap</h1>
+                        <p class="text-gray-500">Type below to see the strength X-Ray.</p>
+                    </div>
+
+                <label class="block text-sm font-bold text-gray-700 mb-3 uppercase tracking-wider">Password Analysis</label>
+                
+                <div class="glow-wrapper mb-8">
+                    <div class="glow-visual" id="glowVisual"></div>
+                    <input type="text" id="passwordInput" class="glow-input" placeholder="Start typing..." autocomplete="off" spellcheck="false">
+                </div>
+
+                <div class="grid grid-cols-2 gap-6 mb-8 opacity-50 transition-opacity duration-300" id="metricsGrid">
+                    <div class="bg-gray-50 p-5 rounded-2xl border border-gray-100">
+                        <div class="flex items-center gap-2 mb-2 text-gray-400 text-xs uppercase font-bold tracking-wider">
+                            <i data-lucide="shield" class="w-3 h-3"></i> Entropy
+                        </div>
+                        <div class="text-3xl font-bold text-gray-800" id="entropyValue">0 <span class="text-sm font-medium text-gray-400">bits</span></div>
+                    </div>
+
+                    <div class="bg-gray-50 p-5 rounded-2xl border border-gray-100">
+                        <div class="flex items-center gap-2 mb-2 text-gray-400 text-xs uppercase font-bold tracking-wider">
+                            <i data-lucide="clock" class="w-3 h-3"></i> Crack Time
+                        </div>
+                        <div class="text-2xl font-bold text-gray-800 leading-none" id="crackTime">Instant</div>
+                    </div>
+                </div>
+
+                <div id="feedbackArea" class="space-y-3 mb-8 min-h-[60px]">
+                    <div class="flex items-center gap-3 text-sm text-gray-400">
+                        <i data-lucide="info" class="w-4 h-4"></i>
+                        <span>Insights will appear here...</span>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs font-bold text-gray-400 mb-2 tracking-wider">
+                        <span>STRENGTH SCORE</span>
+                        <span id="scorePercent">0%</span>
+                    </div>
+                    <div class="w-full h-3 bg-gray-100/50 rounded-full overflow-hidden">
+                        <div id="strengthBar" class="h-full bg-red-500 w-0 transition-all duration-500 ease-out"></div>
+                    </div>
+                </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Heart Particles -->
+    <div id="heartsContainer" class="fixed inset-0 pointer-events-none z-50 overflow-hidden" style="display: none;"></div>
+
+    <script>
+        lucide.createIcons();
+
+        /* =========================================
+           SMART DEVICE DETECTION
+           ========================================= */
+        const isTouchDevice = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+        console.log("Mobile Mode Active:", isTouchDevice);
+
+        /* =========================================
+           LANDING PAGE LOGIC
+           ========================================= */
+        
+        // Exploding Text
+        const titleContainer = document.getElementById('hero-title');
+        // Select by the new attribute data-sentence
+        const sentences = document.querySelectorAll('[data-sentence]');
+
+        sentences.forEach(block => {
+            const sentence = block.getAttribute('data-sentence');
+            block.innerHTML = ''; // Clear
+            
+            // 1. Split by Space to get Words (The Bus Strategy)
+            const words = sentence.split(' ');
+            
+            words.forEach(word => {
+                // Create the Bus (Word Wrapper)
+                const wordWrapper = document.createElement('span');
+                wordWrapper.classList.add('word-wrapper');
+                
+                // 2. Split Word by Character (The Passengers)
+                word.split('').forEach(char => {
+                    const span = document.createElement('span');
+                    span.innerText = char;
+                    span.classList.add('char-span');
+                    
+                    if (isTouchDevice) {
+                        span.dataset.x = (Math.random() - 0.5) * 500;
+                        span.dataset.y = (Math.random() - 0.5) * 500;
+                        span.dataset.r = (Math.random() - 0.5) * 720;
+                    }
+                    
+                    wordWrapper.appendChild(span);
+                });
+
+                // Add the bus to the block
+                block.appendChild(wordWrapper);
+            });
+        });
+
+        const allChars = document.querySelectorAll('.char-span');
+
+        // --- DESKTOP INTERACTION (Hover) ---
+        if (!isTouchDevice) {
+            titleContainer.addEventListener('mouseenter', () => {
+                allChars.forEach(char => {
+                    const rX = (Math.random() - 0.5) * 300; 
+                    const rY = (Math.random() - 0.5) * 300; 
+                    const rRot = (Math.random() - 0.5) * 360; 
+                    char.style.transform = `translate(${rX}px, ${rY}px) rotate(${rRot}deg)`;
+                    char.style.opacity = '0';
+                });
+            });
+
+            titleContainer.addEventListener('mouseleave', () => {
+                allChars.forEach(char => {
+                    char.style.transform = 'translate(0, 0) rotate(0deg)';
+                    char.style.opacity = '1';
+                });
+            });
+        } 
+        // --- MOBILE INTERACTION (Scroll Shock) ---
+        else {
+            const landingView = document.getElementById('landing-view');
+            
+            landingView.addEventListener('scroll', () => {
+                const scrollY = landingView.scrollTop;
+                // Explosion factor: 0 at top, 1 at 300px scroll
+                const factor = Math.min(1, scrollY / 300); 
+                
+                allChars.forEach(char => {
+                    const tx = parseFloat(char.dataset.x) * factor;
+                    const ty = parseFloat(char.dataset.y) * factor;
+                    const rot = parseFloat(char.dataset.r) * factor;
+                    
+                    char.style.transform = `translate(${tx}px, ${ty}px) rotate(${rot}deg)`;
+                    char.style.opacity = 1 - factor;
+                });
+            });
+        }
+
+        // --- DECRYPT BUTTON LOGIC ---
+        const btn = document.getElementById('decrypt-btn');
+        const btnTextSpan = document.getElementById('btn-text');
+        const landingView = document.getElementById('landing-view');
+        const appView = document.getElementById('app-view');
+        const originalText = "SECURE MY DATA";
+        const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890!@#$%^&*()";
+        let interval = null;
+        let autoGlitchInterval = null;
+
+        function runGlitch(duration = null) {
+            let iteration = 0;
+            clearInterval(interval);
+            
+            interval = setInterval(() => {
+                btnTextSpan.innerText = originalText.split("").map((l, i) => {
+                    if(i < iteration) return originalText[i];
+                    return chars[Math.floor(Math.random() * chars.length)];
+                }).join("");
+                
+                if(iteration >= originalText.length) {
+                    clearInterval(interval);
+                    btnTextSpan.innerText = originalText;
+                }
+                
+                iteration += 1 / 2; // Speed
+            }, 30);
+        }
+
+        if (!isTouchDevice) {
+            // DESKTOP: Hover Glitch
+            btn.addEventListener('mouseenter', () => runGlitch());
+            btn.addEventListener('mouseleave', () => {
+                clearInterval(interval);
+                btnTextSpan.innerText = originalText;
+            });
+        } else {
+            // MOBILE: Auto Loop + Touch Glitch
+            
+            // 1. Auto Glitch Loop (every 4 seconds)
+            autoGlitchInterval = setInterval(() => {
+                runGlitch();
+            }, 4000);
+
+            // 2. Touch Interaction
+            btn.addEventListener('touchstart', () => {
+                clearInterval(autoGlitchInterval); // Stop looping to focus on interaction
+                runGlitch(); // Intense glitch
+            });
+        }
+
+        // --- NAVIGATION TO APP ---
+        function goToApp() {
+             // 1. Fade out landing
+            landingView.style.opacity = '0';
+            landingView.style.transition = 'opacity 0.5s ease';
+            
+            // Clear mobile loop if active
+            if(autoGlitchInterval) clearInterval(autoGlitchInterval);
+
+            setTimeout(() => {
+                // 2. Hide Landing, Show App
+                landingView.style.display = 'none';
+                appView.classList.remove('hidden-view');
+                document.getElementById('ambient-bg').classList.remove('hidden-view');
+                
+                // 3. Update Body for App Mode
+                document.body.className = "min-h-screen flex items-center justify-center p-0 md:p-4 transition-colors duration-500 bg-[#FDF4F5]";
+                
+                // 4. Fade In App
+                setTimeout(() => {
+                    appView.style.opacity = '1';
+                    document.getElementById('ambient-bg').style.opacity = '1';
+                }, 50);
+            }, 500);
+        }
+
+        // Use click for desktop, touchend for mobile to ensure trigger
+        btn.addEventListener('click', goToApp);
+
+        /* =========================================
+           APP LOGIC (Monsters & Analysis)
+           ========================================= */
+        
+        const COMMON_PATTERNS = ["12345", "qwerty", "asdfg", "password", "admin", "iloveyou"];
+        const body = document.body;
+        const input = document.getElementById('passwordInput');
+        const visual = document.getElementById('glowVisual');
+        const entropyEl = document.getElementById('entropyValue');
+        const timeEl = document.getElementById('crackTime');
+        const feedbackEl = document.getElementById('feedbackArea');
+        const bar = document.getElementById('strengthBar');
+        const scoreText = document.getElementById('scorePercent');
+        const verdictBadge = document.getElementById('verdictBadge');
+        const verdictTextBadge = document.getElementById('verdictTextBadge');
+        const verdictSubText = document.getElementById('verdictSubText');
+        const monsterPanel = document.getElementById('monsterPanel');
+        const monsterContainer = document.getElementById('monsterContainer');
+        const mouths = document.querySelectorAll('.mouth');
+        const heartsContainer = document.getElementById('heartsContainer');
+
+        function triggerSpeech(text, duration = 3000, forceChar = null) {
+            const chars = ['purple', 'black', 'orange', 'yellow'];
+            const char = forceChar || chars[Math.floor(Math.random() * chars.length)];
+            const bubble = document.getElementById(`bubble-${char}`);
+            const speechText = document.getElementById(`text-${char}`);
+            if(!bubble) return;
+            speechText.innerText = text;
+            bubble.style.opacity = '1';
+            
+            if (window[`speechTimeout_${char}`]) clearTimeout(window[`speechTimeout_${char}`]);
+            window[`speechTimeout_${char}`] = setTimeout(() => {
+                bubble.style.opacity = '0';
+            }, duration);
+        }
+
+        function checkEasterEggs(pwd) {
+            const lower = pwd.toLowerCase();
+            body.className = "min-h-screen flex items-center justify-center p-0 md:p-4 transition-colors duration-500 bg-[#FDF4F5]";
+            monsterContainer.classList.remove('facepalm');
+            heartsContainer.style.display = 'none';
+
+            if(lower === "space" || lower === "alien") {
+                body.classList.add('theme-space');
+                verdictTextBadge.innerText = "COSMIC!";
+                return true;
+            }
+            if(lower === "fire" || lower === "spicy") {
+                body.classList.add('theme-fire');
+                verdictTextBadge.innerText = "SPICY!";
+                return true;
+            }
+            if(lower === "snow" || lower === "cold") {
+                body.classList.add('theme-snow');
+                verdictTextBadge.innerText = "CHILLY!";
+                return true;
+            }
+            
+            // Movie Quotes
+            if(lower === "12345") {
+                triggerSpeech("That's the stupidest combination I've ever heard in my life!", 4000);
+            } else if (lower === "iloveyou") {
+                triggerSpeech("I know.", 3000);
+            }
+
+            if(["password", "admin", "123456"].includes(lower)) {
+                monsterContainer.classList.add('facepalm');
+                verdictTextBadge.innerText = "Seriously?";
+                verdictSubText.innerText = "I can't believe you typed that.";
+                verdictBadge.style.transform = "scale(1)";
+                return true;
+            }
+            if(lower === "hack" || lower === "matrix") {
+                body.classList.add('theme-hacker');
+                verdictTextBadge.innerText = "ACCESS GRANTED";
+                return true;
+            }
+            if(lower === "party" || lower === "disco" || lower === "dance") {
+                body.classList.add('theme-party');
+                verdictTextBadge.innerText = "GROOVY!";
+                return true;
+            }
+            if(lower === "ghost" || lower === "boo") {
+                body.classList.add('theme-ghost');
+                verdictTextBadge.innerText = "BOO!";
+                return true;
+            }
+            if(lower === "love" || lower === "heart" || lower === "<3") {
+                body.classList.add('theme-love');
+                verdictTextBadge.innerText = "Aww <3";
+                heartsContainer.style.display = 'block';
+                spawnHeart();
+                return true;
+            }
+            return false;
+        }
+
+        function spawnHeart() {
+            if(!body.classList.contains('theme-love')) return;
+            const heart = document.createElement('div');
+            heart.innerHTML = "❤️";
+            heart.style.position = "absolute";
+            heart.style.left = Math.random() * 100 + "vw";
+            heart.style.bottom = "-50px";
+            heart.style.fontSize = (Math.random() * 20 + 20) + "px";
+            heart.style.transition = "transform 3s linear, opacity 3s";
+            heartsContainer.appendChild(heart);
+            setTimeout(() => {
+                heart.style.transform = `translateY(-120vh) rotate(${Math.random()*360}deg)`;
+                heart.style.opacity = 0;
+            }, 50);
+            setTimeout(() => heart.remove(), 3000);
+            setTimeout(spawnHeart, 300);
+        }
+
+        let lastSpeechTime = 0;
+        input.addEventListener('input', (e) => {
+            const pwd = e.target.value;
+            document.getElementById('metricsGrid').style.opacity = pwd.length ? '1' : '0.5';
+            if (!pwd) { resetUI(); return; }
+            const analysis = analyzePassword(pwd);
+            renderHeatmap(pwd, analysis.charRisks);
+            renderMetrics(analysis);
+            if(!checkEasterEggs(pwd)) {
+                updateMonsters(analysis.score, analysis.warnings.length);
+            }
+
+            // Fun Chat logic
+            const now = Date.now();
+            if (now - lastSpeechTime > 4000) {
+                if (pwd.length > 5 && /^[0-9]+$/.test(pwd)) {
+                    if(Math.random() < 0.6) { triggerSpeech("Too much math!"); lastSpeechTime = now; }
+                } else if (pwd.length === 3) {
+                    if(Math.random() < 0.4) { triggerSpeech("Is that all?"); lastSpeechTime = now; }
+                } else if (pwd.length > 15 && analysis.score > 80) {
+                    if(Math.random() < 0.3) { triggerSpeech("Okay, okay, I feel safe now."); lastSpeechTime = now; }
+                }
+            }
+
+            // 100% Score Unlockable
+            if (analysis.score === 100 && analysis.warnings.length === 0) {
+                monsterContainer.classList.add('unlocked-100');
+            } else {
+                monsterContainer.classList.remove('unlocked-100');
+            }
+        });
+
+        function analyzePassword(pwd) {
+            let warnings = [];
+            let charRisks = new Array(pwd.length).fill('avg');
+            let pool = 0;
+            if (/[a-z]/.test(pwd)) pool += 26;
+            if (/[A-Z]/.test(pwd)) pool += 26;
+            if (/[0-9]/.test(pwd)) pool += 10;
+            if (/[^a-zA-Z0-9]/.test(pwd)) pool += 32;
+
+            for (let i = 0; i < pwd.length; i++) {
+                if (/[0-9]/.test(pwd[i])) charRisks[i] = 'avg'; 
+                else if (/[^a-zA-Z0-9]/.test(pwd[i])) charRisks[i] = 'strong';
+                else charRisks[i] = 'avg';
+            }
+
+            const repeatMatch = pwd.match(/(.)\1{2,}/g);
+            if (repeatMatch) {
+                repeatMatch.forEach(m => {
+                    const idx = pwd.indexOf(m);
+                    for(let i=idx; i<idx+m.length; i++) charRisks[i] = 'risky';
+                    warnings.push(`Repeated sequence "${m}"`);
+                });
+            }
+
+            COMMON_PATTERNS.forEach(pat => {
+                if (pwd.toLowerCase().includes(pat)) {
+                    const idx = pwd.toLowerCase().indexOf(pat);
+                    for(let i=idx; i<idx+pat.length; i++) charRisks[i] = 'risky';
+                    warnings.push(`Common pattern "${pat}"`);
+                }
+            });
+
+            const rawEntropy = Math.log2(Math.pow(pool, pwd.length));
+            let effectiveEntropy = rawEntropy;
+            if (warnings.length > 0) effectiveEntropy = Math.min(rawEntropy, 10 + (pwd.length * 1.5)); 
+            let score = Math.min(100, (effectiveEntropy / 80) * 100); 
+            if (warnings.length > 0) score = Math.max(0, score - 20); 
+
+            return { score, rawEntropy, effectiveEntropy, warnings, charRisks };
+        }
+
+        function renderMetrics(analysis) {
+            entropyEl.innerHTML = `${Math.floor(analysis.rawEntropy)} <span class="text-sm font-medium text-gray-400">bits</span>`;
+            const seconds = Math.pow(2, analysis.effectiveEntropy) / 1e10; 
+            let timeText = "Instant";
+            if (seconds > 315360000000) timeText = "Centuries";
+            else if (seconds > 31536000) timeText = Math.floor(seconds/31536000) + " Years";
+            else if (seconds > 86400) timeText = Math.floor(seconds/86400) + " Days";
+            else if (seconds > 3600) timeText = Math.floor(seconds/3600) + " Hours";
+            else if (seconds > 1) timeText = Math.floor(seconds) + " Seconds";
+            if(analysis.warnings.length > 0 && analysis.score < 20) timeText = "Instant";
+
+            timeEl.innerText = timeText;
+            scoreText.innerText = Math.floor(analysis.score) + "%";
+            bar.style.width = analysis.score + "%";
+            
+            if(analysis.score < 40) {
+                bar.className = "h-full w-0 bg-red-500 transition-all duration-500";
+                timeEl.className = "text-2xl font-bold text-red-500 leading-none";
+            } else if(analysis.score < 75) {
+                bar.className = "h-full w-0 bg-yellow-400 transition-all duration-500";
+                timeEl.className = "text-2xl font-bold text-yellow-600 leading-none";
+            } else {
+                bar.className = "h-full w-0 bg-green-500 transition-all duration-500";
+                timeEl.className = "text-2xl font-bold text-green-600 leading-none";
+            }
+            renderFeedback(analysis);
+        }
+
+        function renderFeedback(analysis) {
+            feedbackEl.innerHTML = '';
+            if (analysis.warnings.length > 0) {
+                analysis.warnings.slice(0,2).forEach(w => { 
+                    const div = document.createElement('div');
+                    div.className = "flex items-start gap-2 text-sm text-red-500 font-medium";
+                    div.innerHTML = `<i data-lucide="alert-triangle" class="w-4 h-4 mt-0.5 shrink-0"></i> ${w}`;
+                    feedbackEl.appendChild(div);
+                });
+            } else if (analysis.score > 80) {
+                 feedbackEl.innerHTML = `<div class="flex items-center gap-2 text-sm text-green-600 font-medium"><i data-lucide="check-circle" class="w-4 h-4"></i> Excellent! No obvious patterns.</div>`;
+            } else {
+                 feedbackEl.innerHTML = `<div class="flex items-center gap-2 text-sm text-blue-500 font-medium"><i data-lucide="arrow-up-circle" class="w-4 h-4"></i> Add symbols or numbers to improve.</div>`;
+            }
+            lucide.createIcons();
+        }
+
+        function renderHeatmap(pwd, risks) {
+            visual.innerHTML = '';
+            pwd.split('').forEach((char, i) => {
+                const s = document.createElement('span');
+                s.textContent = char;
+                s.className = `char-${risks[i]}`;
+                visual.appendChild(s);
+            });
+        }
+
+        function updateMonsters(score, warningCount) {
+            verdictBadge.style.transform = "scale(1)";
+            monsterContainer.className = "relative w-full flex justify-center items-center mt-4 transition-all duration-500 monster-container";
+            
+            if (score < 40 || warningCount > 0) {
+                verdictTextBadge.innerText = "Too Weak!";
+                verdictTextBadge.className = "font-bold text-lg text-red-500";
+                verdictSubText.innerText = "Oh no! They are scared of easy hacks.";
+                monsterPanel.className = "w-full md:w-5/12 bg-[#FFF0F0] relative flex flex-col items-center justify-center p-6 transition-colors duration-500 overflow-hidden mobile-sticky";
+                monsterContainer.classList.add('mood-weak');
+                monsterContainer.classList.remove('mood-strong');
+            } else if (score < 75) {
+                verdictTextBadge.innerText = "Not Bad...";
+                verdictTextBadge.className = "font-bold text-lg text-yellow-600";
+                verdictSubText.innerText = "Getting there. Keep going.";
+                monsterPanel.className = "w-full md:w-5/12 bg-[#FFFBEB] relative flex flex-col items-center justify-center p-6 transition-colors duration-500 overflow-hidden mobile-sticky";
+                monsterContainer.classList.remove('mood-weak', 'mood-strong');
+            } else {
+                verdictTextBadge.innerText = "Rock Solid!";
+                verdictTextBadge.className = "font-bold text-lg text-green-600";
+                verdictSubText.innerText = "Look at them go! Unhackable.";
+                monsterPanel.className = "w-full md:w-5/12 bg-[#F0FDF4] relative flex flex-col items-center justify-center p-6 transition-colors duration-500 overflow-hidden mobile-sticky";
+                monsterContainer.classList.remove('mood-weak');
+                monsterContainer.classList.add('mood-strong');
+            }
+        }
+
+        function resetUI() {
+            body.className = "min-h-screen flex items-center justify-center p-0 md:p-4 transition-colors duration-500 bg-[#FDF4F5]";
+            visual.innerHTML = '';
+            entropyEl.innerHTML = `0 <span class="text-sm font-medium text-gray-400">bits</span>`;
+            timeEl.innerText = "Instant";
+            bar.style.width = "0%";
+            scoreText.innerText = "0%";
+            verdictBadge.style.transform = "scale(0)";
+            verdictSubText.innerText = "I'm watching for risky patterns...";
+            feedbackEl.innerHTML = `<div class="flex items-center gap-3 text-sm text-gray-400"><i data-lucide="info" class="w-4 h-4"></i><span>Insights will appear here...</span></div>`;
+            monsterPanel.className = "w-full md:w-5/12 bg-[#FDF4F5] relative flex flex-col items-center justify-center p-6 transition-colors duration-500 overflow-hidden mobile-sticky";
+            monsterContainer.className = "relative w-full flex justify-center items-center mt-4 transition-all duration-500 monster-container";
+            monsterContainer.classList.remove('unlocked-100');
+            heartsContainer.style.display = 'none';
+            ['purple', 'black', 'orange', 'yellow'].forEach(c => {
+                const b = document.getElementById(`bubble-${c}`);
+                if(b) b.style.opacity = '0';
+            });
+            lucide.createIcons();
+            lucide.createIcons();
+        }
+
+        /* =========================================
+           CHARACTER ANIMATION SYSTEM (React -> Vanilla Port)
+           ========================================= */
+        const charState = {
+            mouseX: 0, mouseY: 0,
+            isTyping: false, isLookingAtEachOther: false, isPurplePeeking: false,
+            isPurpleBlinking: false, isBlackBlinking: false,
+            pwdLength: 0
+        };
+
+        const refs = {
+            purple: document.getElementById('char-purple'),
+            eyesPurple: document.getElementById('eyes-purple'),
+            black: document.getElementById('char-black'),
+            eyesBlack: document.getElementById('eyes-black'),
+            yellow: document.getElementById('char-yellow'),
+            eyesYellow: document.getElementById('eyes-yellow'),
+            orange: document.getElementById('char-orange'),
+            eyesOrange: document.getElementById('eyes-orange'),
+            mouthYellow: document.getElementById('mouth-yellow'),
+            pupils: {
+                purple: document.querySelectorAll('.pupil-p'),
+                black: document.querySelectorAll('.pupil-b'),
+                orange: document.querySelectorAll('.pupil-o'),
+                yellow: document.querySelectorAll('.pupil-y')
+            },
+            eyeBgs: document.querySelectorAll('.eye-bg')
+        };
+
+        // Window Mouse move
+        window.addEventListener('mousemove', (e) => {
+            charState.mouseX = e.clientX;
+            charState.mouseY = e.clientY;
+        });
+
+        window.addEventListener('deviceorientation', (e) => {
+            charState.mouseX = (window.innerWidth / 2) + (e.gamma * 5);
+            charState.mouseY = (window.innerHeight / 2) + (e.beta * 5);
+        });
+
+        // Blinking loops
+        function scheduleBlink(charColor) {
+            setTimeout(() => {
+                const isPurple = charColor === 'purple';
+                if (isPurple) charState.isPurpleBlinking = true;
+                else charState.isBlackBlinking = true;
+
+                // Update DOM explicitly for blinking
+                refs.eyeBgs.forEach(bg => {
+                    if(bg.dataset.char === charColor) {
+                        bg.style.height = '2px';
+                        bg.firstElementChild.style.display = 'none';
+                    }
+                });
+
+                setTimeout(() => {
+                    if (isPurple) charState.isPurpleBlinking = false;
+                    else charState.isBlackBlinking = false;
+                    
+                    refs.eyeBgs.forEach(bg => {
+                        if(bg.dataset.char === charColor) {
+                            bg.style.height = (charColor === 'purple') ? '18px' : '16px';
+                            bg.firstElementChild.style.display = 'block';
+                        }
+                    });
+                    
+                    scheduleBlink(charColor);
+                }, 150);
+            }, Math.random() * 4000 + 3000);
+        }
+        scheduleBlink('purple');
+        scheduleBlink('black');
+
+        // Input interactions
+        let typingTimeout;
+        input.addEventListener('focus', () => { charState.isTyping = true; });
+        input.addEventListener('blur', () => { charState.isTyping = false; charState.isLookingAtEachOther = false; });
+        input.addEventListener('input', (e) => {
+            charState.pwdLength = e.target.value.length;
+            charState.isLookingAtEachOther = true;
+            clearTimeout(typingTimeout);
+            typingTimeout = setTimeout(() => { charState.isLookingAtEachOther = false; }, 800);
+        });
+
+        // Peeking loop
+        let peekingTimeout;
+        function schedulePeek() {
+            clearTimeout(peekingTimeout);
+            peekingTimeout = setTimeout(() => {
+                if (charState.isTyping && charState.pwdLength > 0) {
+                    charState.isPurplePeeking = true;
+                    setTimeout(() => { charState.isPurplePeeking = false; }, 800);
+                }
+                schedulePeek();
+            }, Math.random() * 3000 + 2000);
+        }
+        schedulePeek();
+
+        // Math helpers
+        function calcPos(ref) {
+            if (!ref) return { faceX: 0, faceY: 0, bodySkew: 0 };
+            const rect = ref.getBoundingClientRect();
+            // Scale correction since we scaled the container down
+            const centerX = rect.left + (rect.width) / 2;
+            const centerY = rect.top + (rect.height) / 3;
+            const deltaX = charState.mouseX - centerX;
+            const deltaY = charState.mouseY - centerY;
+            const faceX = Math.max(-15, Math.min(15, deltaX / 20));
+            const faceY = Math.max(-10, Math.min(10, deltaY / 30));
+            const bodySkew = Math.max(-6, Math.min(6, -deltaX / 120));
+            return { faceX, faceY, bodySkew };
+        }
+
+        function updatePupils(pupilsList, maxDistance, forceX, forceY) {
+            pupilsList.forEach(pupil => {
+                if (forceX !== undefined && forceY !== undefined) {
+                    pupil.style.transform = `translate(${forceX}px, ${forceY}px)`;
+                    return;
+                }
+                const pRect = pupil.parentElement.getBoundingClientRect();
+                const pCenterX = pRect.left + pRect.width / 2;
+                const pCenterY = pRect.top + pRect.height / 2;
+                const dx = charState.mouseX - pCenterX;
+                const dy = charState.mouseY - pCenterY;
+                const dist = Math.min(Math.sqrt(dx * dx + dy * dy), maxDistance);
+                const angle = Math.atan2(dy, dx);
+                pupil.style.transform = `translate(${Math.cos(angle) * dist}px, ${Math.sin(angle) * dist}px)`;
+            });
+        }
+
+        // Render Loop
+        function renderLoop() {
+            const { isTyping, isLookingAtEachOther, isPurplePeeking, pwdLength } = charState;
+            const pPos = calcPos(refs.purple);
+            const bPos = calcPos(refs.black);
+            const yPos = calcPos(refs.yellow);
+            const oPos = calcPos(refs.orange);
+
+            // Purple
+            refs.purple.style.transform = (isTyping || pwdLength > 0) ? `skewX(${(pPos.bodySkew) - 12}deg) translateX(40px)` : `skewX(${pPos.bodySkew}deg)`;
+            refs.purple.style.height = (isTyping || pwdLength > 0) ? '440px' : '400px';
+            refs.eyesPurple.style.left = isLookingAtEachOther ? '55px' : `${45 + pPos.faceX}px`;
+            refs.eyesPurple.style.top = isLookingAtEachOther ? '65px' : `${40 + pPos.faceY}px`;
+            updatePupils(refs.pupils.purple, 5, 
+                isLookingAtEachOther ? 3 : (isPurplePeeking ? 4 : undefined), 
+                isLookingAtEachOther ? 4 : (isPurplePeeking ? 5 : undefined));
+
+            // Black
+            refs.black.style.transform = isLookingAtEachOther ? `skewX(${(bPos.bodySkew) * 1.5 + 10}deg) translateX(20px)` : ((isTyping || pwdLength > 0) ? `skewX(${(bPos.bodySkew) * 1.5}deg)` : `skewX(${bPos.bodySkew}deg)`);
+            refs.eyesBlack.style.left = isLookingAtEachOther ? '32px' : `${26 + bPos.faceX}px`;
+            refs.eyesBlack.style.top = isLookingAtEachOther ? '12px' : `${32 + bPos.faceY}px`;
+            updatePupils(refs.pupils.black, 4, isLookingAtEachOther ? 0 : undefined, isLookingAtEachOther ? -4 : undefined);
+
+            // Orange
+            refs.orange.style.transform = `skewX(${oPos.bodySkew}deg)`;
+            refs.eyesOrange.style.left = `${82 + oPos.faceX}px`;
+            refs.eyesOrange.style.top = `${90 + oPos.faceY}px`;
+            updatePupils(refs.pupils.orange, 5);
+
+            // Yellow
+            refs.yellow.style.transform = `skewX(${yPos.bodySkew}deg)`;
+            refs.eyesYellow.style.left = `${52 + yPos.faceX}px`;
+            refs.eyesYellow.style.top = `${40 + yPos.faceY}px`;
+            refs.mouthYellow.style.left = `${40 + yPos.faceX}px`;
+            refs.mouthYellow.style.top = `${88 + yPos.faceY}px`;
+            updatePupils(refs.pupils.yellow, 5);
+
+            requestAnimationFrame(renderLoop);
+        }
+        renderLoop();
+
+    </script>
+</body>
+</html>
